@@ -1,13 +1,18 @@
+import argparse
+import importlib.util
 import io
 import json
-import importlib.util
 import os
 import shutil
+import subprocess
 import sys
-import tempfile
 import tarfile
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import call, patch
 
 try:
     import fcntl
@@ -25,6 +30,87 @@ SPEC.loader.exec_module(backup_manager)
 
 
 class BackupManagerTests(unittest.TestCase):
+    def test_legacy_config_defaults_automatic_backups_to_enabled(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source"
+            destination = root / "archives"
+            source.mkdir()
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "sources": [str(source)],
+                "destination": str(destination),
+                "retention": 7,
+                "schedule": "daily",
+            }), encoding="utf-8")
+            old_path = backup_manager.CONFIG_PATH
+            backup_manager.CONFIG_PATH = config_path
+            try:
+                self.assertTrue(backup_manager.load_config()["enabled"])
+            finally:
+                backup_manager.CONFIG_PATH = old_path
+
+    def test_disabled_schedule_disables_systemd_timer(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            timer_path = Path(temp_dir) / "linux-monitor-backup.timer"
+            timer_path.write_text("OnCalendar=*-*-* 02:00:00\n", encoding="utf-8")
+            completed = subprocess.CompletedProcess([], 0, "", "")
+            with patch.object(backup_manager.subprocess, "run", return_value=completed) as run:
+                backup_manager.update_timer(False, "weekly", timer_path)
+
+            self.assertIn("OnCalendar=Mon *-*-* 02:00:00", timer_path.read_text(encoding="utf-8"))
+            self.assertEqual(run.call_args_list, [
+                call(["systemctl", "daemon-reload"], check=False, capture_output=True, text=True),
+                call(["systemctl", "disable", "--now", "linux-monitor-backup.timer"],
+                     check=False, capture_output=True, text=True),
+            ])
+
+    def test_enabled_schedule_enables_systemd_timer(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            timer_path = Path(temp_dir) / "linux-monitor-backup.timer"
+            timer_path.write_text("OnCalendar=*-*-* 02:00:00\n", encoding="utf-8")
+            completed = subprocess.CompletedProcess([], 0, "", "")
+            with patch.object(backup_manager.subprocess, "run", return_value=completed) as run:
+                backup_manager.update_timer(True, "daily", timer_path)
+
+            self.assertEqual(run.call_args_list, [
+                call(["systemctl", "daemon-reload"], check=False, capture_output=True, text=True),
+                call(["systemctl", "enable", "--now", "linux-monitor-backup.timer"],
+                     check=False, capture_output=True, text=True),
+            ])
+
+    def test_configure_keeps_disabled_state_when_enabled_option_is_omitted(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source"
+            source.mkdir()
+            destination = root / "archives"
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "sources": [str(source)],
+                "destination": str(destination),
+                "retention": 7,
+                "schedule": "daily",
+                "enabled": False,
+            }), encoding="utf-8")
+            old_path = backup_manager.CONFIG_PATH
+            backup_manager.CONFIG_PATH = config_path
+            args = argparse.Namespace(
+                sources_json=json.dumps([str(source)]),
+                destination=str(destination),
+                retention=7,
+                schedule="weekly",
+                enabled=None,
+            )
+            try:
+                with patch.object(backup_manager, "update_timer") as update_timer, \
+                     redirect_stdout(StringIO()):
+                    backup_manager.configure(args)
+                self.assertFalse(json.loads(config_path.read_text(encoding="utf-8"))["enabled"])
+                update_timer.assert_called_once_with(False, "weekly")
+            finally:
+                backup_manager.CONFIG_PATH = old_path
+
     def test_load_config_rejects_root_as_source(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.json"

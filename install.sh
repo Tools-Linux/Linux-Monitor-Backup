@@ -104,8 +104,14 @@ EOF
 
 if [[ -d /run/systemd/system ]]; then
   systemctl daemon-reload
-  systemctl enable --now linux-monitor-backup.timer
-  info "Planificateur quotidien systemd activé."
+  AUTO_ENABLED="$("$BIN" config | python3 -c 'import json,sys; print("true" if json.load(sys.stdin).get("enabled", True) else "false")')"
+  if [[ "$AUTO_ENABLED" == "true" ]]; then
+    systemctl enable --now linux-monitor-backup.timer
+    info "Planificateur systemd activé."
+  else
+    systemctl disable --now linux-monitor-backup.timer
+    info "Planificateur systemd désactivé selon la configuration."
+  fi
 else
   warn "systemd indisponible : planification automatique non activée."
 fi
