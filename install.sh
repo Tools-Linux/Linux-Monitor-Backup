@@ -3,6 +3,7 @@ set -euo pipefail
 
 APP="linux-monitor-backup"
 REPO="https://github.com/Tools-Linux/Linux-Monitor-Backup.git"
+RELEASE_API="https://api.github.com/repos/Tools-Linux/Linux-Monitor-Backup/releases/latest"
 SOURCE_DIR="/opt/linux-monitor-backup-src"
 APP_DIR="/opt/linux-monitor-backup"
 BIN="/usr/local/bin/${APP}"
@@ -43,11 +44,20 @@ fi
 command -v apt-get >/dev/null 2>&1 || fail "Cette version nécessite Debian/Ubuntu avec apt-get."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq git python3 tar gzip
+apt-get install -y -qq ca-certificates curl git python3 tar gzip
+
+RELEASE_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$RELEASE_API" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))')" ||
+  fail "Impossible de récupérer la dernière Release publiée sur GitHub."
+[[ "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] ||
+  fail "La dernière Release GitHub ne possède pas de tag de version valide."
 
 if [[ ! -d "$SOURCE_DIR/.git" ]]; then
   [[ ! -e "$SOURCE_DIR" ]] || fail "Le dossier ${SOURCE_DIR} existe mais ne contient pas le dépôt Git attendu."
-  git clone "$REPO" "$SOURCE_DIR"
+  git clone --branch "$RELEASE_TAG" --depth 1 "$REPO" "$SOURCE_DIR"
+else
+  git -C "$SOURCE_DIR" fetch --tags --force --prune origin
+  git -C "$SOURCE_DIR" checkout --force "tags/${RELEASE_TAG}"
 fi
 [[ -f "${SOURCE_DIR}/backup_manager.py" ]] || fail "Sources du module introuvables dans ${SOURCE_DIR}."
 
@@ -61,10 +71,7 @@ if [[ ! -f "${CONFIG_DIR}/config.json" ]]; then
   chmod 0600 "${CONFIG_DIR}/config.json"
 fi
 
-VERSION="unknown"
-if [[ -f "${SOURCE_DIR}/version.txt" ]]; then
-  VERSION="$(tr -d '[:space:]' < "${SOURCE_DIR}/version.txt")"
-fi
+VERSION="$RELEASE_TAG"
 printf '%s\n' "$VERSION" > "${APP_DIR}/version.txt"
 chmod 0600 "${CONFIG_DIR}/config.json"
 
