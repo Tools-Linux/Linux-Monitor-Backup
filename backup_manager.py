@@ -34,8 +34,11 @@ def load_config():
     destination = config.get("destination")
     retention = config.get("retention")
     schedule = config.get("schedule", "daily")
+    enabled = config.get("enabled", True)
     if not isinstance(sources, list) or not sources:
         raise BackupError("La liste des chemins source est vide.")
+    if not isinstance(enabled, bool):
+        raise BackupError("L'activation des sauvegardes automatiques doit être un booléen.")
     if not isinstance(destination, str) or not Path(destination).is_absolute():
         raise BackupError("La destination doit être un chemin absolu.")
     if not isinstance(retention, int) or not 1 <= retention <= 365:
@@ -67,6 +70,7 @@ def load_config():
     config["destination"] = str(dest)
     config["retention"] = retention
     config["schedule"] = schedule
+    config["enabled"] = enabled
     return config
 
 
@@ -90,10 +94,10 @@ def ensure_destination_dir(path):
         raise BackupError("Le dossier des archives doit être privé (permissions 700).")
 
 
-def update_timer(schedule):
+def update_timer(enabled, schedule, timer_path=None):
     if schedule not in SCHEDULES:
         raise BackupError("Fréquence invalide : choisissez daily ou weekly.")
-    timer = Path("/etc/systemd/system/linux-monitor-backup.timer")
+    timer = timer_path or Path("/etc/systemd/system/linux-monitor-backup.timer")
     if not timer.exists():
         return
     content = timer.read_text(encoding="utf-8")
@@ -102,12 +106,14 @@ def update_timer(schedule):
     result = subprocess.run(["systemctl", "daemon-reload"], check=False, capture_output=True, text=True)
     if result.returncode:
         raise BackupError(result.stderr.strip() or "Impossible de recharger systemd.")
+    action = "enable" if enabled else "disable"
     result = subprocess.run(
-        ["systemctl", "restart", "linux-monitor-backup.timer"],
+        ["systemctl", action, "--now", "linux-monitor-backup.timer"],
         check=False, capture_output=True, text=True,
     )
     if result.returncode:
-        raise BackupError(result.stderr.strip() or "Impossible de redémarrer le timer.")
+        operation = "activer" if enabled else "désactiver"
+        raise BackupError(result.stderr.strip() or f"Impossible de {operation} le timer.")
 
 
 def initialize():
@@ -119,6 +125,7 @@ def initialize():
         "destination": "/var/backups/linux-monitor",
         "retention": 7,
         "schedule": "daily",
+        "enabled": True,
     }
     save_config(config)
     ensure_destination_dir(Path(config["destination"]))
@@ -126,20 +133,23 @@ def initialize():
 
 
 def configure(args):
+    previous = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
+    previous_enabled = True
+    if previous is not None:
+        previous_enabled = json.loads(previous).get("enabled", True)
+    enabled = previous_enabled if args.enabled is None else args.enabled == "true"
     config = {
         "sources": json.loads(args.sources_json),
         "destination": args.destination,
         "retention": args.retention,
         "schedule": args.schedule,
+        "enabled": enabled,
     }
-    previous = None
-    if CONFIG_PATH.exists():
-        previous = CONFIG_PATH.read_bytes()
     save_config(config)
     try:
         config = load_config()
         ensure_destination_dir(Path(config["destination"]))
-        update_timer(config["schedule"])
+        update_timer(config["enabled"], config["schedule"])
     except Exception:
         if previous is None:
             CONFIG_PATH.unlink(missing_ok=True)
@@ -245,7 +255,7 @@ def set_schedule(schedule):
     config = load_config()
     config["schedule"] = schedule
     save_config(config)
-    update_timer(schedule)
+    update_timer(config["enabled"], schedule)
     print(f"Planification mise à jour : {schedule}")
 
 
@@ -263,6 +273,7 @@ def make_parser():
     configure_parser.add_argument("--destination", required=True)
     configure_parser.add_argument("--retention", required=True, type=int)
     configure_parser.add_argument("--schedule", required=True, choices=sorted(SCHEDULES))
+    configure_parser.add_argument("--enabled", choices=("true", "false"))
     schedule_parser = sub.add_parser("schedule")
     schedule_parser.add_argument("value", choices=sorted(SCHEDULES))
     restore_parser = sub.add_parser("restore")
@@ -278,7 +289,7 @@ def main():
         if args.action == "init":
             initialize()
         elif args.action == "version":
-            print(VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.exists() else "1.0.0")
+            print(VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.exists() else "1.1.0")
         elif args.action == "status":
             result = subprocess.run(
                 ["systemctl", "is-active", "linux-monitor-backup.timer"],
