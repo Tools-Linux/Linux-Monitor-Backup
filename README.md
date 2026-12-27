@@ -1,33 +1,36 @@
 # Linux-Monitor Backup
 
-Module Linux-Monitor de sauvegarde planifiée et de restauration de fichiers Linux. Le dépôt suit le modèle d'installation autonome de [SSH-Monitor](https://github.com/Tools-Linux/SSH-Monitor) et peut être géré depuis le catalogue de modules du Dashboard.
+> 🇫🇷 **Français** : [Lire la documentation en français (README.fr.md)](README.fr.md)
 
-## Fonctionnalités
+Official **Linux-Monitor** module for scheduled backups and safe restoration of Linux files. The repository follows the standalone installer model of [Linux-monitor-SSH](https://github.com/Tools-Linux/Linux-monitor-SSH) and can be managed directly from the Dashboard's module catalog.
 
-- Sauvegardes `.tar.gz` des chemins choisis, avec conservation des permissions et propriétaires.
-- Planification systemd quotidienne ou hebdomadaire (02:00).
-- Activation ou désactivation des sauvegardes automatiques sans bloquer les sauvegardes manuelles.
-- Rétention configurable de 1 à 365 sauvegardes.
-- Liste, export vers l'appareil de l'utilisateur, lancement manuel et restauration confirmée depuis le Dashboard.
-- La version installée et proposée par le Dashboard correspond à la dernière Release GitHub publiée.
-- Verrou pour éviter les opérations simultanées et validation des chemins d'archive avant restauration.
-- Configuration locale protégée ; les archives restent conservées lors de la désinstallation.
+## Features
+
+- `.tar.gz` archives of chosen paths, preserving file permissions and ownership.
+- Daily or weekly `systemd` scheduling (02:00).
+- Enable or disable automatic backups without blocking manual backups.
+- Configurable retention from 1 to 365 backups.
+- List, export to the user's device, run manually, and restore with confirmation from the Dashboard.
+- **Discord webhook alerts**: notifications on backup creation, backup failure, or archive restoration (with optional dedicated webhook URL).
+- Installed and available versions in the Dashboard match the latest published GitHub Release.
+- Locking to prevent concurrent operations and strict archive path validation before restoration.
+- Protected local configuration; existing archives are preserved on uninstall.
 
 ## Installation
 
-Depuis Linux-Monitor : **Modules → Linux-Monitor Backup → Installer**.
+From Linux-Monitor: **Modules → Linux-Monitor Backup → Install**.
 
-Installation autonome sur Debian/Ubuntu :
+Standalone installation on Debian/Ubuntu:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Backup/main/install.sh | sudo bash
 ```
 
-L'installateur et le catalogue utilisent exclusivement la dernière Release GitHub publiée (tag sémantique, par exemple `v1.0.0`). Une version présente uniquement dans `main/version.txt` n'est pas considérée comme publiée.
+The installer and catalog exclusively use the latest published GitHub Release (semantic tag, e.g. `v1.0.0`). A version present only in `main/version.txt` is not considered published.
 
-L'installation active par défaut une sauvegarde quotidienne à 02:00 et conserve les 7 dernières archives.
+By default, installation enables a daily backup at 02:00 and retains the last 7 archives.
 
-## Commandes
+## Commands
 
 ```bash
 sudo linux-monitor-backup status
@@ -36,17 +39,21 @@ sudo linux-monitor-backup list
 sudo linux-monitor-backup restore backup-20261225T010000Z-a1b2c3d4.tar.gz --yes
 ```
 
-Le Dashboard permet également de choisir les chemins sources, le répertoire de destination, la fréquence, l'activation automatique et la rétention. Les chemins sources doivent exister, être absolus et ne peuvent pas être la racine `/`. La destination ne peut pas se trouver à l'intérieur d'un chemin sauvegardé.
+The Dashboard also lets you configure source paths, destination directory, frequency, automatic scheduling, retention, and Discord alerts. Source paths must exist, be absolute, and cannot be root `/`. The destination directory cannot be inside a backed-up path.
 
-Chaque archive est un fichier `.tar.gz` local qui contient uniquement les chemins sources sélectionnés. Par défaut, il s'agit de `/etc` et `/home` s'ils existent. Le module conserve les propriétaires et permissions, n'inclut pas les systèmes de fichiers montés sous un chemin source, et ne chiffre ni n'envoie les archives vers un service distant. Le répertoire des archives est privé et les fichiers sont limités au compte root. La limite de rétention supprime les archives les plus anciennes.
+Each archive is a local `.tar.gz` file containing only the selected source paths (by default `/etc` and `/home` if they exist). The module preserves ownership and permissions, excludes mounted filesystems under a source path, and does not encrypt or upload archives to remote services. The archive directory is private and files are restricted to root. The retention limit prunes the oldest archives.
 
-Désactiver la planification arrête et désactive le minuteur systemd ; le bouton de sauvegarde manuelle et la commande `linux-monitor-backup backup` restent disponibles. L'export télécharge une copie de l'archive choisie dans le navigateur sans retirer l'original du serveur. Une restauration réécrit les fichiers aux chemins d'origine et peut remplacer les fichiers existants.
+Disabling scheduling stops and disables the systemd timer; the manual backup button and `linux-monitor-backup backup` command remain available. Exporting downloads a copy of the selected archive in the browser without removing the original on the server. Restoring writes files back to their original paths and may overwrite existing files.
 
-## Emplacements
+## Locations
 
-- Configuration : `/etc/linux-monitor-backup/config.json`
-- Archives : `/var/backups/linux-monitor`
-- Journaux de planification : `journalctl -u linux-monitor-backup.service`
-- Minuteur : `linux-monitor-backup.timer`
+- Configuration: `/etc/linux-monitor-backup/config.json`
+- Archives: `/var/backups/linux-monitor`
+- Schedule logs: `journalctl -u linux-monitor-backup.service`
+- Timer: `linux-monitor-backup.timer`
 
-Les sauvegardes contiennent les données des chemins configurés, qui peuvent inclure des secrets (par exemple dans `/etc`). Stockez-les sur un volume protégé et vérifiez régulièrement qu'une archive peut être restaurée.
+Backups contain data from the configured paths, which may include secrets (e.g. in `/etc`). Store them on a protected volume and regularly verify that archives can be restored.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
