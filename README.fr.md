@@ -57,3 +57,8 @@ Les sauvegardes contiennent les données des chemins configurés, qui peuvent in
 ## Contribuer
 
 Les contributions sont les bienvenues ! Consultez [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) et [SECURITY.md](SECURITY.md).
+---
+
+## Licence
+
+Copyright © 2026 **Tools-Linux**. Distribué sous licence [MIT](LICENSE).

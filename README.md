@@ -57,3 +57,8 @@ Backups contain data from the configured paths, which may include secrets (e.g. 
 ## Contributing
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
+---
+
+## License
+
+Copyright © 2026 **Tools-Linux**. Licensed under the [MIT License](LICENSE).
